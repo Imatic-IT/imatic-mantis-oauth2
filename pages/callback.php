@@ -14,12 +14,35 @@
 require_once dirname(__DIR__) . '/ImaticOAuth2Core.php';
 require_once dirname(__DIR__) . '/config/config.php';
 
+/**
+ * Render a login failure as a regular Mantis page and stop.
+ *
+ * Answers with HTTP 200 like Mantis' own error pages do: the user gets a
+ * readable message and a link back to the login page instead of a bare 4xx/5xx.
+ * The reason is written to the PHP error log so a failed login can be traced.
+ *
+ * @param string $message Plain-text reason, escaped here before output.
+ * @return void
+ */
+function imatic_oauth2_error_page(string $message): void
+{
+    error_log('ImaticOAuth2: ' . $message);
+
+    layout_login_page_begin();
+    html_operation_failure(
+        auth_login_page(),
+        htmlspecialchars($message, ENT_QUOTES, 'UTF-8')
+    );
+    layout_login_page_end();
+    exit;
+}
+
 $action = gpc_get_string('action', '');
 
 if ($action === IMATIC_OAUTH2_ACTION_START) {
     $provider = gpc_get_string('provider', '');
     if (!$provider) {
-        error_page('Missing OAuth2 provider');
+        imatic_oauth2_error_page('Missing OAuth2 provider');
         exit;
     }
 } else {
@@ -28,7 +51,7 @@ if ($action === IMATIC_OAUTH2_ACTION_START) {
     }
     $provider = $_SESSION['oauth2_provider'] ?? '';
     if (!$provider) {
-        error_page('Missing OAuth2 provider — session expired or invalid request');
+        imatic_oauth2_error_page('Missing OAuth2 provider — session expired or invalid request');
         exit;
     }
 }
@@ -46,12 +69,12 @@ $error = gpc_get_string('error', '');
 
 if ($error) {
     $errorDesc = gpc_get_string('error_description', $error);
-    error_page('OAuth2 error: ' . htmlspecialchars($errorDesc));
+    imatic_oauth2_error_page('OAuth2 error: ' . $errorDesc);
     exit;
 }
 
 if (!$code || !$state) {
-    error_page('Invalid OAuth2 callback — missing code or state');
+    imatic_oauth2_error_page('Invalid OAuth2 callback — missing code or state');
     exit;
 }
 
@@ -59,7 +82,7 @@ try {
     $userId = ImaticOAuth2Core::handleCallback($provider, $code, $state);
 
     if (!auth_login_user($userId)) {
-        error_page('Login failed — account is disabled or does not exist.');
+        imatic_oauth2_error_page('Login failed — account is disabled or does not exist.');
         exit;
     }
 
@@ -86,5 +109,5 @@ try {
     print_header_redirect($target, true, true);
 
 } catch (Throwable $e) {
-    error_page('OAuth2 login failed: ' . htmlspecialchars($e->getMessage()));
+    imatic_oauth2_error_page('OAuth2 login failed: ' . $e->getMessage());
 }
