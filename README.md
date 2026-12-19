@@ -44,6 +44,28 @@ When running Mantis and Keycloak in Docker, PHP reaches Keycloak via an internal
 
 The plugin substitutes the internal hostname with `public_url` only for browser redirects (authorization and end_session). Token exchange stays on the internal network.
 
+### Disabling password login
+
+To allow login only through the configured providers, add to `config/config_inc.php`:
+
+```php
+$g_imatic_oauth2_disable_password_login = ON;
+```
+
+Mantis then rejects every password: login form, reauthentication, SOAP API and
+password changes. The password form stays visible but no longer logs anyone in.
+API tokens and existing sessions keep working. The switch is ignored while no
+provider is enabled. Setting it back to `OFF` restores password login (the way
+back in during a provider outage).
+
+Also turn off the core paths that log a user in through an e-mail link:
+
+```php
+$g_lost_password_feature = OFF;
+$g_send_reset_password   = OFF;
+$g_allow_signup          = OFF;
+```
+
 ### Keycloak client setup
 
 In Keycloak admin:

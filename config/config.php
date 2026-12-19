@@ -21,4 +21,10 @@
  *     //     'enabled'       => true,
  *     // ],
  * ];
+ *
+ * Optional: allow login only through the providers above. Passwords stop
+ * working everywhere (login form, reauthentication, SOAP API); API tokens keep
+ * working. Set back to OFF to get password login back, e.g. during a provider outage.
+ *
+ * $g_imatic_oauth2_disable_password_login = ON;
  */

@@ -11,7 +11,7 @@ class ImaticOAuth2Plugin extends MantisPlugin {
     public function register(): void {
         $this->name        = 'ImaticOAuth2';
         $this->description = 'OAuth2 / OIDC login for Mantis (Keycloak, Microsoft, Google)';
-        $this->version     = '1.0.0';
+        $this->version     = '1.1.0';
         $this->requires    = ['MantisCore' => '2.0.0'];
         $this->author      = 'Imatic It s.r.o.';
         $this->contact     = 'info@imatic.cz';
@@ -43,7 +43,32 @@ class ImaticOAuth2Plugin extends MantisPlugin {
         return [
             'EVENT_LAYOUT_RESOURCES' => 'injectScript',
             'EVENT_MENU_MANAGE'      => 'addManageMenu',
+            'EVENT_AUTH_USER_FLAGS'  => 'authUserFlags',
         ];
+    }
+
+    /**
+     * Turn off username + password login when
+     * $g_imatic_oauth2_disable_password_login = ON is set in config_inc.php.
+     *
+     * The core then rejects every password in auth_does_password_match(), which
+     * covers the login form, reauthentication, the SOAP API and password changes.
+     * Ignored while no provider is enabled, so a broken provider configuration
+     * cannot lock everybody out.
+     */
+    public function authUserFlags(string $p_event, array $p_args): ?AuthFlags {
+        if (config_get_global('imatic_oauth2_disable_password_login', OFF) != ON) {
+            return null;
+        }
+
+        require_once __DIR__ . '/ImaticOAuth2Core.php';
+        if (empty(ImaticOAuth2Core::getEnabledProviders())) {
+            return null;
+        }
+
+        $flags = new AuthFlags();
+        $flags->setCanUseStandardLogin(false);
+        return $flags;
     }
 
     public function injectScript(string $p_event): void {
