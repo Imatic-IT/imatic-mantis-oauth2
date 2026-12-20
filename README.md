@@ -53,7 +53,8 @@ $g_imatic_oauth2_disable_password_login = ON;
 ```
 
 Mantis then rejects every password: login form, reauthentication, SOAP API and
-password changes. The password form stays visible but no longer logs anyone in.
+password changes. The login pages hide the password form and show only the
+provider buttons.
 API tokens and existing sessions keep working. The switch is ignored while no
 provider is enabled. Setting it back to `OFF` restores password login (the way
 back in during a provider outage).

@@ -11,7 +11,7 @@ class ImaticOAuth2Plugin extends MantisPlugin {
     public function register(): void {
         $this->name        = 'ImaticOAuth2';
         $this->description = 'OAuth2 / OIDC login for Mantis (Keycloak, Microsoft, Google)';
-        $this->version     = '1.1.0';
+        $this->version     = '1.2.0';
         $this->requires    = ['MantisCore' => '2.0.0'];
         $this->author      = 'Imatic It s.r.o.';
         $this->contact     = 'info@imatic.cz';
@@ -57,18 +57,22 @@ class ImaticOAuth2Plugin extends MantisPlugin {
      * cannot lock everybody out.
      */
     public function authUserFlags(string $p_event, array $p_args): ?AuthFlags {
-        if (config_get_global('imatic_oauth2_disable_password_login', OFF) != ON) {
-            return null;
-        }
-
-        require_once __DIR__ . '/ImaticOAuth2Core.php';
-        if (empty(ImaticOAuth2Core::getEnabledProviders())) {
+        if (!$this->isPasswordLoginDisabled()) {
             return null;
         }
 
         $flags = new AuthFlags();
         $flags->setCanUseStandardLogin(false);
         return $flags;
+    }
+
+    private function isPasswordLoginDisabled(): bool {
+        if (config_get_global('imatic_oauth2_disable_password_login', OFF) != ON) {
+            return false;
+        }
+
+        require_once __DIR__ . '/ImaticOAuth2Core.php';
+        return !empty(ImaticOAuth2Core::getEnabledProviders());
     }
 
     public function injectScript(string $p_event): void {
@@ -133,7 +137,11 @@ class ImaticOAuth2Plugin extends MantisPlugin {
         );
         $orText = htmlspecialchars(plugin_lang_get('or_divider'), ENT_QUOTES, 'UTF-8');
 
-        echo '<script data-oauth2-buttons="' . $buttonsJson . '" data-oauth2-or-text="' . $orText . '" src="' . plugin_file('index.js') . '"></script>';
+        // With password login disabled the form is useless: let the script hide
+        // it and leave only the provider buttons.
+        $hideForm = $this->isPasswordLoginDisabled() ? ' data-oauth2-hide-form="1"' : '';
+
+        echo '<script data-oauth2-buttons="' . $buttonsJson . '" data-oauth2-or-text="' . $orText . '"' . $hideForm . ' src="' . plugin_file('index.js') . '"></script>';
     }
 
     private function isLoginPage(): bool {

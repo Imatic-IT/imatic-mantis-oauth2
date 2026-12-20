@@ -18,10 +18,16 @@
                 var wrapper = document.createElement('div');
                 wrapper.style.cssText = 'margin-top:12px;';
 
-                var divider = document.createElement('div');
-                divider.style.cssText = 'text-align:center;margin:8px 0;color:#999;font-size:12px;';
-                divider.textContent = loginScript.getAttribute('data-oauth2-or-text') || 'or';
-                wrapper.appendChild(divider);
+                // Password login disabled: hide the username / password form and
+                // skip the "or" divider, so only the provider buttons are left.
+                if (loginScript.hasAttribute('data-oauth2-hide-form')) {
+                    form.style.display = 'none';
+                } else {
+                    var divider = document.createElement('div');
+                    divider.style.cssText = 'text-align:center;margin:8px 0;color:#999;font-size:12px;';
+                    divider.textContent = loginScript.getAttribute('data-oauth2-or-text') || 'or';
+                    wrapper.appendChild(divider);
+                }
 
                 buttons.forEach(function(btn) {
                     var a = document.createElement('a');
