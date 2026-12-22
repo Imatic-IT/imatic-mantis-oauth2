@@ -10,6 +10,10 @@ class ImaticOAuth2Core {
     private const SESSION_VERIFIER = 'oauth2_code_verifier';
     private const SESSION_PROVIDER = 'oauth2_provider';
     private const SESSION_RETURN   = 'oauth2_return';
+    private const SESSION_MAX_AGE  = 'oauth2_max_age';
+
+    /** Tolerated clock difference between the provider and this server, in seconds. */
+    private const AUTH_TIME_LEEWAY = 60;
 
     public static function getEnabledProviders(): array {
         static $cache = null;
@@ -72,7 +76,7 @@ class ImaticOAuth2Core {
         $callbackUrl  = self::getCallbackUrl($providerKey);
         $authEndpoint = self::applyPublicUrl($endpoints['authorization_endpoint'], $provider);
 
-        $params = http_build_query([
+        $params = [
             'response_type'         => 'code',
             'client_id'             => $provider['client_id'],
             'redirect_uri'          => $callbackUrl,
@@ -80,9 +84,20 @@ class ImaticOAuth2Core {
             'state'                 => $state,
             'code_challenge'        => $codeChallenge,
             'code_challenge_method' => 'S256',
-        ]);
+        ];
 
-        header('Location: ' . $authEndpoint . '?' . $params);
+        // OIDC max_age: the provider must ask for credentials again when the
+        // user last entered them longer ago than the Mantis login lifetime.
+        // Without it a live SSO session would sign the user straight back in
+        // after the Mantis cookie expired. Remembered for the callback, which
+        // verifies the provider honoured it.
+        $maxAge = ImaticOAuth2Plugin::sessionLifetime();
+        $_SESSION[self::SESSION_MAX_AGE] = $maxAge;
+        if ($maxAge > 0) {
+            $params['max_age'] = $maxAge;
+        }
+
+        header('Location: ' . $authEndpoint . '?' . http_build_query($params));
         exit;
     }
 
@@ -99,7 +114,13 @@ class ImaticOAuth2Core {
         }
 
         $codeVerifier = $_SESSION[self::SESSION_VERIFIER];
-        unset($_SESSION[self::SESSION_STATE], $_SESSION[self::SESSION_VERIFIER], $_SESSION[self::SESSION_PROVIDER]);
+        $maxAge       = (int)($_SESSION[self::SESSION_MAX_AGE] ?? 0);
+        unset(
+            $_SESSION[self::SESSION_STATE],
+            $_SESSION[self::SESSION_VERIFIER],
+            $_SESSION[self::SESSION_PROVIDER],
+            $_SESSION[self::SESSION_MAX_AGE]
+        );
 
         $provider  = self::getProviderConfig($providerKey);
         $endpoints = self::discoverEndpoints($provider['discovery_url']);
@@ -113,11 +134,45 @@ class ImaticOAuth2Core {
             self::getCallbackUrl($providerKey)
         );
 
-        $userinfo = !empty($tokens['id_token'])
-            ? self::decodeJwtPayload($tokens['id_token'])
-            : self::fetchUserinfo($endpoints['userinfo_endpoint'], $tokens['access_token']);
+        if (!empty($tokens['id_token'])) {
+            $userinfo = self::decodeJwtPayload($tokens['id_token']);
+            self::assertFreshAuthentication($userinfo, $maxAge, time());
+        } else {
+            // auth_time is an ID token claim; the userinfo endpoint does not carry it.
+            $userinfo = self::fetchUserinfo($endpoints['userinfo_endpoint'], $tokens['access_token']);
+        }
 
         return self::resolveUser($providerKey, $userinfo);
+    }
+
+    /**
+     * Verify the provider honoured max_age: the ID token's auth_time (when the
+     * user last entered credentials) must not be older than $maxAge seconds.
+     *
+     * A provider that sends no auth_time is let through with a warning in the
+     * PHP error log — refusing would lock everybody out of a provider that
+     * simply does not implement the claim.
+     *
+     * @param array $claims ID token payload.
+     * @param int   $maxAge The max_age sent with the authorization request; 0 = not sent.
+     * @param int   $now    Current Unix time.
+     * @throws RuntimeException when the authentication is too old.
+     */
+    public static function assertFreshAuthentication(array $claims, int $maxAge, int $now): void {
+        if ($maxAge <= 0) {
+            return;
+        }
+
+        if (!isset($claims['auth_time']) || !is_numeric($claims['auth_time'])) {
+            error_log('ImaticOAuth2: provider sent no auth_time, max_age cannot be verified');
+            return;
+        }
+
+        if ((int)$claims['auth_time'] + $maxAge + self::AUTH_TIME_LEEWAY < $now) {
+            throw new RuntimeException(
+                'the sign-in at the identity provider is too old and the provider did not ask for credentials again'
+            );
+        }
     }
 
     /**

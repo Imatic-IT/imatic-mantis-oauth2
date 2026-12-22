@@ -67,6 +67,28 @@ $g_send_reset_password   = OFF;
 $g_allow_signup          = OFF;
 ```
 
+### Session lifetime
+
+A login expires 7 days after it was made. To change that, add to
+`config/config_inc.php` (seconds; `0` = until the browser session ends):
+
+```php
+$g_imatic_oauth2_session_lifetime = 7 * 24 * 60 * 60;
+```
+
+It applies to every login without "remember me", OAuth2 or password; the
+lifetime is not extended by activity. "Remember me" on the password form keeps
+using the core `$g_cookie_time_length` (365 days by default).
+
+The same value is sent to the provider as the OIDC `max_age` parameter: a user
+who last entered credentials at the provider longer ago than that is asked for
+them again, even while the provider's SSO session is still alive. The callback
+checks the `auth_time` claim of the ID token and refuses the login when the
+provider ignored `max_age`; a provider that sends no `auth_time` at all is let
+through with a warning in the PHP error log. With `0` no `max_age` is sent.
+
+The cookie expiry itself is enforced by the browser, not by the server.
+
 ### Keycloak client setup
 
 In Keycloak admin:
@@ -138,6 +160,7 @@ The table is created automatically on plugin install via the Mantis schema syste
 - `client_secret` is read from `config_inc.php` and never stored in the plugin files.
 - `sub` (not email) is used as the stable identity key — email changes in the provider do not break the link.
 - Logging in via OAuth never creates a new Mantis user unless explicitly implemented.
+- `max_age` is sent with every authorization request and `auth_time` is verified on the callback — a login is never older than the configured session lifetime.
 - Logout redirects to the provider's `end_session_endpoint` so the SSO session is also cleared.
 
 ## File structure

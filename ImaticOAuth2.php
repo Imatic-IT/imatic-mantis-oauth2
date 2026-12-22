@@ -2,6 +2,7 @@
 define( 'IMATIC_OAUTH2_LOGIN_PAGE',       'login_page.php' );
 define( 'IMATIC_OAUTH2_CREDENTIAL_PAGE',  'login_password_page.php' );
 define( 'IMATIC_OAUTH2_COOKIE_NAME',  'imatic_oauth2_session' );
+define( 'IMATIC_OAUTH2_DEFAULT_SESSION_LIFETIME', 7 * 24 * 60 * 60 );
 define( 'IMATIC_OAUTH2_ACTION_START', 'start' );
 define( 'IMATIC_OAUTH2_ACTION_LINK',   'link' );
 define( 'IMATIC_OAUTH2_ACTION_UNLINK', 'unlink' );
@@ -11,7 +12,7 @@ class ImaticOAuth2Plugin extends MantisPlugin {
     public function register(): void {
         $this->name        = 'ImaticOAuth2';
         $this->description = 'OAuth2 / OIDC login for Mantis (Keycloak, Microsoft, Google)';
-        $this->version     = '1.2.0';
+        $this->version     = '1.3.0';
         $this->requires    = ['MantisCore' => '2.0.0'];
         $this->author      = 'Imatic It s.r.o.';
         $this->contact     = 'info@imatic.cz';
@@ -48,22 +49,47 @@ class ImaticOAuth2Plugin extends MantisPlugin {
     }
 
     /**
-     * Turn off username + password login when
-     * $g_imatic_oauth2_disable_password_login = ON is set in config_inc.php.
+     * Login flags for the core:
      *
-     * The core then rejects every password in auth_does_password_match(), which
-     * covers the login form, reauthentication, the SOAP API and password changes.
-     * Ignored while no provider is enabled, so a broken provider configuration
-     * cannot lock everybody out.
+     * - Session lifetime: the login cookie expires
+     *   $g_imatic_oauth2_session_lifetime seconds after login (default 7 days)
+     *   instead of living as long as the browser keeps its session — which,
+     *   with session restore, is indefinitely. Applies to every login without
+     *   "remember me", OAuth2 or password.
+     * - $g_imatic_oauth2_disable_password_login = ON turns off username +
+     *   password login. The core then rejects every password in
+     *   auth_does_password_match(), which covers the login form,
+     *   reauthentication, the SOAP API and password changes. Ignored while no
+     *   provider is enabled, so a broken provider configuration cannot lock
+     *   everybody out.
      */
     public function authUserFlags(string $p_event, array $p_args): ?AuthFlags {
-        if (!$this->isPasswordLoginDisabled()) {
+        $lifetime        = self::sessionLifetime();
+        $disablePassword = $this->isPasswordLoginDisabled();
+
+        if ($lifetime === 0 && !$disablePassword) {
             return null;
         }
 
         $flags = new AuthFlags();
-        $flags->setCanUseStandardLogin(false);
+        $flags->setSessionLifetime($lifetime);
+        if ($disablePassword) {
+            $flags->setCanUseStandardLogin(false);
+        }
         return $flags;
+    }
+
+    /**
+     * Seconds a login stays valid in the browser; 0 = until the browser session
+     * ends. Anything but a non-negative integer falls back to the default.
+     */
+    public static function sessionLifetime(): int {
+        $lifetime = config_get_global('imatic_oauth2_session_lifetime', IMATIC_OAUTH2_DEFAULT_SESSION_LIFETIME);
+
+        if (!is_numeric($lifetime) || $lifetime < 0) {
+            return IMATIC_OAUTH2_DEFAULT_SESSION_LIFETIME;
+        }
+        return (int)$lifetime;
     }
 
     private function isPasswordLoginDisabled(): bool {

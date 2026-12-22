@@ -86,8 +86,12 @@ try {
         exit;
     }
 
+    // Same expiry as the Mantis login cookie, so the logout intercept keeps
+    // working for as long as the login itself does.
+    $lifetime = ImaticOAuth2Plugin::sessionLifetime();
+
     setcookie(IMATIC_OAUTH2_COOKIE_NAME, $provider, [
-        'expires'  => 0,
+        'expires'  => $lifetime === 0 ? 0 : time() + $lifetime,
         'path'     => '/',
         'httponly' => true,
         'samesite' => 'Lax',

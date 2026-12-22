@@ -27,4 +27,10 @@
  * working. Set back to OFF to get password login back, e.g. during a provider outage.
  *
  * $g_imatic_oauth2_disable_password_login = ON;
+ *
+ * Optional: how long a login stays valid in the browser, in seconds. Default is
+ * 7 days; 0 keeps it until the browser session ends. Also sent to the provider
+ * as max_age, so it asks for credentials again after the same time.
+ *
+ * $g_imatic_oauth2_session_lifetime = 7 * 24 * 60 * 60;
  */
