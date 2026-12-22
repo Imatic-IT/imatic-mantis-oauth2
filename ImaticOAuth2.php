@@ -14,7 +14,7 @@ class ImaticOAuth2Plugin extends MantisPlugin {
     public function register(): void {
         $this->name        = 'ImaticOAuth2';
         $this->description = 'OAuth2 / OIDC login for Mantis (Keycloak, Microsoft, Google)';
-        $this->version     = '1.4.0';
+        $this->version     = '1.5.0';
         $this->requires    = ['MantisCore' => '2.0.0'];
         $this->author      = 'Imatic It s.r.o.';
         $this->contact     = 'info@imatic.cz';

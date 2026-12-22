@@ -280,6 +280,90 @@ class ImaticOAuth2Core {
     }
 
     /**
+     * OIDC Back-Channel Logout: the provider reports that a user's session
+     * there ended. Validates the logout token and ends all Mantis sessions of
+     * the user it names. A token for a user Mantis does not know is accepted
+     * and ignored.
+     *
+     * Failures are exceptions rather than trigger_error(): the caller is the
+     * provider's server and must get an HTTP status, not a Mantis error page.
+     *
+     * @throws RuntimeException when the request or the token is not valid.
+     */
+    public static function handleBackchannelLogout(string $providerKey, string $logoutToken): void {
+        $providers = self::getEnabledProviders();
+        if ($providerKey === '' || !isset($providers[$providerKey])) {
+            throw new RuntimeException('unknown or disabled provider');
+        }
+        if ($logoutToken === '') {
+            throw new RuntimeException('missing logout_token');
+        }
+        $provider = $providers[$providerKey];
+
+        require_once __DIR__ . '/ImaticOAuth2LogoutToken.php';
+
+        // Claims first: they need no network, so a request that is not even
+        // addressed to this client never makes Mantis call the provider.
+        $token = ImaticOAuth2LogoutToken::decode($logoutToken);
+        ImaticOAuth2LogoutToken::assertClaims(
+            $token['claims'],
+            self::acceptedIssuers($provider),
+            (string)$provider['client_id'],
+            time()
+        );
+
+        $discovery = self::fetchJson($provider['discovery_url']);
+        if (empty($discovery['jwks_uri'])) {
+            throw new RuntimeException('provider publishes no jwks_uri');
+        }
+        ImaticOAuth2LogoutToken::assertSignature(
+            $token['header'],
+            $token['signed'],
+            $token['signature'],
+            self::fetchJson($discovery['jwks_uri'])
+        );
+
+        $identity = self::findIdentity($providerKey, $token['claims']['sub']);
+        if ($identity !== null) {
+            self::logoutUser((int)$identity['user_id']);
+        }
+    }
+
+    /**
+     * URL to register at the provider as the client's back-channel logout URL.
+     */
+    public static function getBackchannelLogoutUrl(string $providerKey): string {
+        return rtrim(config_get('path'), '/')
+            . '/plugin.php?page=ImaticOAuth2/backchannel_logout&provider=' . rawurlencode($providerKey);
+    }
+
+    /**
+     * Issuers a token of this provider may carry. By OIDC Discovery the issuer
+     * is the discovery URL without its well-known suffix; with public_url set
+     * the provider is also known under its public address.
+     *
+     * @return string[]
+     */
+    private static function acceptedIssuers(array $provider): array {
+        $issuer = preg_replace('#/\.well-known/openid-configuration$#', '', $provider['discovery_url']);
+
+        return array_values(array_unique([$issuer, self::applyPublicUrl($issuer, $provider)]));
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    private static function fetchJson(string $url): array {
+        $json = @file_get_contents($url);
+        $data = $json === false ? null : json_decode($json, true);
+
+        if (!is_array($data)) {
+            throw new RuntimeException('cannot fetch ' . $url);
+        }
+        return $data;
+    }
+
+    /**
      * End every Mantis session of a user, on all browsers.
      *
      * The login cookie is the user's cookie_string, so giving the user a new

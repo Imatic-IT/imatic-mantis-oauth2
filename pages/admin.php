@@ -92,6 +92,34 @@ print_manage_menu();
     <div class="widget-box widget-color-blue2">
         <div class="widget-header widget-header-small">
             <h4 class="widget-title lighter">
+                <i class="ace-icon fa fa-exchange"></i>
+                Back-channel logout
+            </h4>
+        </div>
+        <div class="widget-body">
+            <div class="widget-main">
+                <p>
+                    Register this URL at the provider as the client's back-channel logout URL.
+                    When a user's session at the provider ends, the provider calls it and
+                    Mantis signs the user out on all browsers. The provider's server must be
+                    able to reach the URL.
+                </p>
+                <?php foreach( array_keys( ImaticOAuth2Core::getEnabledProviders() ) as $t_provider_key ): ?>
+                    <p>
+                        <strong><?php echo string_display_line( $t_provider_key ) ?></strong><br>
+                        <code><?php echo string_display_line( ImaticOAuth2Core::getBackchannelLogoutUrl( $t_provider_key ) ) ?></code>
+                    </p>
+                <?php endforeach ?>
+                <?php if( empty( ImaticOAuth2Core::getEnabledProviders() ) ): ?>
+                    <p><em>No provider is enabled.</em></p>
+                <?php endif ?>
+            </div>
+        </div>
+    </div>
+    <div class="space-10"></div>
+    <div class="widget-box widget-color-blue2">
+        <div class="widget-header widget-header-small">
+            <h4 class="widget-title lighter">
                 <i class="ace-icon fa fa-key"></i>
                 OAuth2 / OIDC Identities
             </h4>

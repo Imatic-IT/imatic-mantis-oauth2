@@ -138,6 +138,31 @@ In Keycloak admin:
 Standard Mantis username/password sessions are not affected — the JS intercept
 only fires when the `imatic_oauth2_session` cookie is set.
 
+### Back-channel logout
+
+The plugin implements [OIDC Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html):
+when a user's session at the provider ends (logout in another application,
+session revoked by an administrator), the provider POSTs a signed
+`logout_token` to Mantis and Mantis ends that user's sessions.
+
+```
+POST plugin.php?page=ImaticOAuth2/backchannel_logout&provider=<provider key>
+```
+
+The exact URL for each provider is shown on **Manage → OAuth2 Identity**.
+Register it at the provider — in Keycloak: *Clients → mantis → Settings →
+Logout settings → Backchannel logout URL*. No Mantis configuration is needed.
+
+- The provider's server must reach the URL over the network.
+- The token's signature (RS256/RS384/RS512) is verified against the provider's
+  `jwks_uri`, together with `iss`, `aud`, `iat`, the logout event and `sub`.
+  Tokens that carry only `sid` are refused — Mantis keeps no provider session id.
+- Mantis has one login cookie per user, not per session: a logout at the
+  provider ends the user's Mantis sessions on **all** browsers. That includes a
+  logout started in Mantis itself, which the provider reports back.
+- A refused request is answered with HTTP 400 and its reason is written to the
+  PHP error log.
+
 ### User resolution
 
 The plugin never creates Mantis users automatically (configurable). On first OAuth login it matches the incoming identity to an existing Mantis account:
@@ -173,6 +198,7 @@ The table is created automatically on plugin install via the Mantis schema syste
 - `sub` (not email) is used as the stable identity key — email changes in the provider do not break the link.
 - Logging in via OAuth never creates a new Mantis user unless explicitly implemented.
 - `max_age` is sent with every authorization request and `auth_time` is verified on the callback — a login is never older than the configured session lifetime.
+- Back-channel logout tokens are accepted only with a valid signature from the provider's published keys.
 - Logout redirects to the provider's `end_session_endpoint` so the SSO session is also cleared.
 
 ## File structure
@@ -180,11 +206,13 @@ The table is created automatically on plugin install via the Mantis schema syste
 ```
 ImaticOAuth2/
 ├── ImaticOAuth2.php        — plugin registration, hooks, JS injection
-├── ImaticOAuth2Core.php    — OIDC discovery, token exchange, user resolution
+├── ImaticOAuth2Core.php    — OIDC discovery, token exchange, user resolution, sign-out
+├── ImaticOAuth2LogoutToken.php — validation of back-channel logout tokens
 ├── pages/
 │   ├── callback.php        — handles ?action=start and the provider callback
 │   ├── logout.php          — Mantis logout + provider end_session redirect
-│   └── admin.php           — admin UI: list and unlink identities
+│   ├── backchannel_logout.php — endpoint the provider calls when its session ends
+│   └── admin.php           — admin UI: identities, sign-out, back-channel logout URL
 ├── config/
 │   └── config.php          — configuration reference (no runtime logic)
 ├── js/
