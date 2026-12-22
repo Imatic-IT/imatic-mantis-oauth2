@@ -89,6 +89,18 @@ through with a warning in the PHP error log. With `0` no `max_age` is sent.
 
 The cookie expiry itself is enforced by the browser, not by the server.
 
+### Signing users out
+
+**Manage → OAuth2 Identity** can end sessions on the server side:
+
+- **Sign out all users** — ends every Mantis session of every user, the
+  administrator's included. Use it once after deploying the session lifetime,
+  so that cookies issued earlier (which never expire) stop working.
+- **Sign out** in an identity row — ends all sessions of that one user.
+
+Both give the user a new `cookie_string`, like a password change does. API
+tokens keep working; the user's RSS feed links change.
+
 ### Keycloak client setup
 
 In Keycloak admin:

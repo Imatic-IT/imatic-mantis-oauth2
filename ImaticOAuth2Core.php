@@ -279,6 +279,39 @@ class ImaticOAuth2Core {
         );
     }
 
+    /**
+     * End every Mantis session of a user, on all browsers.
+     *
+     * The login cookie is the user's cookie_string, so giving the user a new
+     * one invalidates every cookie handed out so far — the same thing the core
+     * does when a password changes. API tokens are not affected; the user's
+     * RSS feed links are (their key is derived from cookie_string).
+     */
+    public static function logoutUser(int $userId): void {
+        db_query(
+            'UPDATE {user} SET cookie_string = ' . db_param() . ' WHERE id = ' . db_param(),
+            [auth_generate_unique_cookie_string(), $userId]
+        );
+        user_clear_cache($userId);
+
+        // Reauthentication token: without the session it belongs to it is dead weight.
+        token_delete(TOKEN_AUTHENTICATED, $userId);
+    }
+
+    /**
+     * End every Mantis session of every user.
+     *
+     * @return int Number of users whose sessions were ended.
+     */
+    public static function logoutAllUsers(): int {
+        $userIds = array_column(self::fetchRows(db_query('SELECT id FROM {user}')), 'id');
+
+        foreach ($userIds as $userId) {
+            self::logoutUser((int)$userId);
+        }
+        return count($userIds);
+    }
+
     public static function getAllIdentities(): array {
         return self::fetchRows(db_query(
             'SELECT * FROM {imatic_oauth2_identities} ORDER BY linked_at DESC'

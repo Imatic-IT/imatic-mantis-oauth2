@@ -6,13 +6,15 @@ define( 'IMATIC_OAUTH2_DEFAULT_SESSION_LIFETIME', 7 * 24 * 60 * 60 );
 define( 'IMATIC_OAUTH2_ACTION_START', 'start' );
 define( 'IMATIC_OAUTH2_ACTION_LINK',   'link' );
 define( 'IMATIC_OAUTH2_ACTION_UNLINK', 'unlink' );
+define( 'IMATIC_OAUTH2_ACTION_LOGOUT_USER', 'logout_user' );
+define( 'IMATIC_OAUTH2_ACTION_LOGOUT_ALL',  'logout_all' );
 
 class ImaticOAuth2Plugin extends MantisPlugin {
 
     public function register(): void {
         $this->name        = 'ImaticOAuth2';
         $this->description = 'OAuth2 / OIDC login for Mantis (Keycloak, Microsoft, Google)';
-        $this->version     = '1.3.0';
+        $this->version     = '1.4.0';
         $this->requires    = ['MantisCore' => '2.0.0'];
         $this->author      = 'Imatic It s.r.o.';
         $this->contact     = 'info@imatic.cz';
